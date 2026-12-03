@@ -12,7 +12,8 @@ export default defineConfig(({ mode }) => {
     base: BASE_PATH || '/',
     test: {
       environment: 'node',
-      include: ['src/**/*.test.ts'],
+      // Node by default; component tests opt into jsdom with a `@vitest-environment jsdom` comment.
+      include: ['src/**/*.test.{ts,tsx}'],
     },
   };
 });

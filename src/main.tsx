@@ -1,13 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.tsx';
+import { App } from './app/App';
+import { MOCKS_ENABLED } from './app/config';
 import { enableMocking } from './mocks/enableMocking';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Root element #root not found');
 
-// The mock API answers only when no real backend is configured.
-if (!import.meta.env.VITE_API_BASE_URL) {
+if (MOCKS_ENABLED) {
   try {
     await enableMocking();
   } catch (error) {

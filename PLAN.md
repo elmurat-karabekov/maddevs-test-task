@@ -162,40 +162,27 @@ Status: ☐ todo · ☑ done. Time is the estimate.
 - ☑ Tests: `http.test.ts` (requests, responses, every error path); `bookingsApi.test.ts` (contract: the real client against the real mock handlers); `queries.test.ts` (cache policy with `MutationObserver` + a stateful fake API, `isStaleDataError`, cache helpers, retry policy). 198 tests in total.
 - Note: `invalidateQueries` refetches only _active_ queries. The visible day always has an observer, so it refetches; other days are just marked stale.
 
-### Phase 4. UI (≈1.75 h)
+### Phase 4. UI (≈1.75 h) — ☑ done (visual check in a real browser still pending)
 
-- ☐ **Page / date:** `useSelectedDate` reads and writes `?date=YYYY-MM-DD` (`replaceState`; an invalid value falls back to today). The DatePicker uses the `ru` locale.
-  - A past date shows the timeline read-only, with an info Alert «Прошедшая дата — только просмотр».
-- ☐ **Timeline (`DayTimeline`):**
-  - Hour axis from 09 to 18; booking blocks positioned by minutes.
-  - Free 30-minute slots are `<button>`s that pre-fill the create form with `start = slot`, `end = slot + 30`.
-  - Past and read-only items are greyed out and not interactive.
-  - Clicking a booking block that isn't read-only opens edit mode.
-  - Each block has an `aria-label`, e.g. «Бронь 10:00–11:00, Планёрка».
-  - The conflicting booking from a 409 is highlighted for a few seconds.
-- ☐ **Form (`BookingForm`):**
-  - RHF with `zodResolver(createBookingFormSchema(ctx))`; `ctx` is rebuilt when the bookings change.
-  - Start/end are `Select`s fed by `options.ts`, with disabled options. Changing the start re-clamps the end.
-  - Optional title.
-  - Create mode: a «Забронировать» button.
-  - Edit mode: «Сохранить», «Отмена», «Удалить» (opens `DeleteDialog`).
-  - Submit: the button is disabled with a spinner, and the fields are disabled too.
-- ☐ **409 flow (rule 8):** keep the form values (reset only on success).
-  - Show `<Alert role="alert">` «Это время только что заняли. Список обновлён — выберите другое время.»
-  - The list refetches through invalidation, and the new booking becomes visible and highlighted.
-  - The options recompute, so the user can fix the times without retyping.
-- ☐ **404 flow** (the booking was deleted elsewhere): an Alert, a refetch, and the form goes back to create mode.
-  - A DELETE that returns 404 counts as "already deleted": show an info snackbar.
-- ☐ **States:** loading → timeline skeleton; empty → EmptyState with the CTA «Создать бронь» (hidden on past dates); error → ErrorState with «Повторить» (`refetch`); a refetch keeps the old data plus a thin progress bar.
-  - A Snackbar confirms create, update and delete.
-- ☐ **Responsive:** `md+` puts the timeline and form side by side in a `Grid`; on `xs` they stack and the form comes first after a slot is selected.
-  - Check at 360 px.
-- ☐ **Accessibility:**
-  - Labelled controls; `aria-describedby` for errors.
-  - Full keyboard support: the timeline is made of buttons, and the focus outline is visible.
-  - Focus returns to the trigger after the dialog closes; after a successful submit it goes to the new booking.
-  - Alerts use `role="alert"`; `lang="ru"` in `index.html`; the title is «Бронирование переговорной».
-- ☐ **DevPanel** (collapsible, also on the deployed demo, marked «Только для демо»): the toggles from Phase 2 plus «Сбросить данные».
+- ☑ **Shell** (`app/`): `App.tsx` (QueryClient, MUI theme with `ruRU` locales, `CssBaseline`, `LocalizationProvider` with dayjs `ru`, Snackbar, React Query Devtools in dev), `config.ts` (`MOCKS_ENABLED`), `theme.ts`, `snackbar/` (`useNotify()`). The placeholder `App` is gone.
+- ☑ **Page / date** (`BookingPage.tsx`, `useSelectedDate.ts`, `useNow.ts`): `?date=` in the URL (`replaceState`, invalid → today); DatePicker + previous/next day + «Сегодня». The clock is read in one place (`useNow`, refreshed every 30 s, so slots turn "past" while the page is open). A past date shows the timeline read-only with an info Alert, and no form.
+- ☑ **Timeline** (`DayTimeline.tsx`): 09–18 axis; booking blocks positioned by minutes; free 30-minute slots are buttons (pre-fill `start` and `end = start + 30`); past slots greyed and hidden from assistive tech; read-only bookings are disabled. DOM order is chronological. `aria-label` like «Бронь 10:00–11:00, Планёрка. Изменить». The booking being edited is outlined; the 409 booking pulses for 5 s; a red "now" line on today.
+- ☑ **Form** (`BookingForm.tsx`): RHF + `zodResolver(createBookingFormSchema(ctx))` (RHF reads the latest resolver each render, so it always checks the current bookings and clock). Start/end selects from `options.ts` with disabled options and their reason; changing the start re-clamps the end (`pickEnd`). Optional title (an emptied title is sent as `''` so the server clears it). Create: «Забронировать» / «Очистить». Edit: «Сохранить» / «Отмена» / «Удалить» (`DeleteDialog`). While submitting, the controls are disabled and the button shows a spinner.
+- ☑ **Server errors in the form:**
+  - `409`: Alert «Это время только что заняли … Список броней обновлён — выберите другое время.»; the list is already refreshed (Phase 3), the conflicting booking is highlighted, the input is kept.
+  - `400 VALIDATION`: `details` go to the matching fields.
+  - `404` / `READ_ONLY` while editing: a warning on the page, back to create mode. DELETE `404` = "already deleted" (info snackbar).
+  - Network / 500: Alert «Не удалось сохранить», the input is kept.
+  - An edited booking that started meanwhile (the clock moved) is locked with an explanation.
+- ☑ **States:** skeleton; empty state with «Создать бронь» (pre-fills the first free slot; hidden on past dates or when no time is left); error state with «Повторить»; a failed background refresh shows a compact warning above the still-visible data; a thin progress bar during refetch; snackbars for create/update/delete.
+- ☑ **Responsive:** `Grid` 7/5 on `md+` (the form is sticky), stacked on `xs`; selecting a slot moves focus to the form heading and scrolls it into view.
+- ☑ **Accessibility:** labelled controls and helper texts; chronological Tab order through the timeline; visible focus rings; the form heading takes focus after a selection, and a saved booking takes focus on the timeline; the MUI Dialog traps focus and returns it; Alerts are `role="alert"`.
+- ☑ **DevPanel** (`features/dev/DevPanel.tsx`, lazy, only with the mock): latency, random conflict rate, «Следующее сохранение вернёт конфликт», «Сервер недоступен (500)», «Сбросить данные», «Сбросить настройки».
+- ☑ **UI integration test** (`BookingPage.test.tsx`, jsdom + Testing Library + `msw/node` with the real handlers), moved up from "Could": loading → data; create from a slot; disabled options; **rule 8** (alert + refreshed list + kept input + retry succeeds); edit (rule 7, clearing the title); delete; 404 while editing; 500 on submit; load error + retry; empty-state CTA; past date read-only. Temporarily breaking the refetch-on-conflict logic makes 4 tests fail, so they really guard it. Vitest now includes `*.test.tsx`; node stays the default environment.
+- Notes:
+  - MUI 9 removed system props (`alignItems`, `fontWeight`… on `Stack`/`Typography`/`Grid`); they go in `sx`.
+  - Build warns that the main chunk is > 500 kB (MUI + pickers, ~170 kB gzip). Acceptable for the demo; could be split later.
+- ☐ **Manual:** click through in a real browser (desktop + 375 px): the headless Chromium on this machine lacks system libraries (`libnss3`).
 
 ### Phase 5. README + delivery (≈0.5 h)
 
@@ -215,7 +202,7 @@ Status: ☐ todo · ☑ done. Time is the estimate.
 
 1. **Must:** domain + tests, mock API with 409, the full CRUD UI, the 409 flow, loading/empty/error/submitting states, the deploy, the README.
 2. **Should:** DevPanel, highlighting the conflicting booking, 404 flow, `handlers.test.ts`, `http.test.ts`, the a11y polish.
-3. **Could:** an RTL integration test for the 409 flow (it needs `jsdom` + `@testing-library/react` and `*.test.tsx` in the Vitest `include`), changing the date in edit mode, a "now" line on the timeline, a dark theme.
+3. **Could:** changing the date in edit mode, a dark theme, splitting the main JS chunk. (The RTL integration test and the "now" line are done in Phase 4.)
 
 Anything not finished from (2) and (3) goes into the README section "Что бы доделал".
 
