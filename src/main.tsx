@@ -1,10 +1,19 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './index.css';
 import App from './App.tsx';
+import { enableMocking } from './mocks/enableMocking';
 
-// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root');
+if (!rootElement) throw new Error('Root element #root not found');
+
+try {
+  await enableMocking();
+} catch (error) {
+  // Render anyway: API calls will fail and the UI shows its error state.
+  console.error('Failed to start the mock API (MSW):', error);
+}
+
+createRoot(rootElement).render(
   <StrictMode>
     <App />
   </StrictMode>
