@@ -33,6 +33,9 @@ export const bookingInputSchema = z.object({
   title: titleSchema,
 });
 
+/** A stored booking, as returned by the API. */
+export const bookingSchema = bookingInputSchema.extend({ id: z.string().min(1) });
+
 /** PATCH body: any subset of the fields. */
 export const bookingPatchSchema = bookingInputSchema.partial();
 

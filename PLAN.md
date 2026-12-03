@@ -48,8 +48,11 @@ src/
     schema.ts              // Zod: bookingInputSchema (shape/format) + createBookingFormSchema(ctx)
     rules.test.ts
     options.test.ts
+  env.d.ts                 // typed VITE_API_BASE_URL
   api/
-    types.ts               // ApiError { status, code: 'VALIDATION'|'CONFLICT'|'NOT_FOUND'|'NETWORK'|'UNKNOWN', message, conflictingBooking? }
+    contract.ts            // wire contract shared with the mock: paths, ApiErrorBody
+    bookingsCache.ts       // pure cache updates (upsert/remove, sorted)
+    types.ts               // ApiError { status, code: ApiErrorCode | 'NETWORK' | 'UNKNOWN', message, conflictingBooking? }
     http.ts                // request<T>(): base URL, JSON, maps non-2xx/network → ApiError
     bookingsApi.ts         // interface BookingsApi + createHttpBookingsApi(baseUrl)
     queries.ts             // bookingKeys, useBookings(date), useCreate/Update/DeleteBooking
@@ -119,38 +122,45 @@ Status: ☐ todo · ☑ done. Time is the estimate.
   - end options stop at the next booking
 - ☑ Also added: `index.ts` (barrel), `testUtils.ts` (fixtures), `time.test.ts`, `schema.test.ts`, `pickEnd()` (re-clamps the end when the start changes), `toNow(date)` (the only place a `Date` enters the domain). 108 tests.
 
-### Phase 2. Mock API (≈0.75 h)
+### Phase 2. Mock API (≈0.75 h) — ☑ done
 
-- ☐ `store.ts`: a `Map` loaded from `localStorage` under a versioned key. Seed bookings are relative to today and tomorrow, so the demo is never empty. Also `reset()`.
-- ☐ `handlers.ts`:
-  - `GET /api/bookings?date=`: `400` if `date` is missing or invalid; otherwise the list sorted by `start`.
-  - `POST`: parse with `bookingInputSchema`, then `validateBooking`.
-    - Returns `400 { code: 'VALIDATION', message, details }` or `409 { code: 'CONFLICT', message, conflictingBooking }`.
-    - On success, `201` with the booking (`crypto.randomUUID()`).
-  - `PATCH /:id`:
-    - `404` if the id is unknown, `400` if the booking is read-only (A3).
-    - Otherwise merge the partial body, then run the same validation with `excludeId = id`, then `200`.
-  - `DELETE /:id`: `404` if unknown, `400` if read-only, otherwise `204`.
-  - Each handler waits `delay(devSettings.delayMs)` first (default 400–800 ms random).
-- ☐ `devSettings.ts` (`localStorage`, read on each request):
-  - `forceConflict`: the next write returns 409.
-  - `randomConflictRate` (default **0**, so reviewers don't hit random failures; the DevPanel offers 20%): the server first **inserts a real "another user" booking** over the requested slot, then returns 409, so the refetch actually shows it.
-  - `forceServerError`: GET returns 500, to show the error state.
-  - `delayMs`.
-- ☐ `handlers.test.ts` (`msw/node`): one test per status code, including the "insert then 409" path.
+- ☑ `api/contract.ts`: the wire contract shared by client and mock: paths, `ApiErrorBody { code: 'VALIDATION'|'READ_ONLY'|'CONFLICT'|'NOT_FOUND'|'INTERNAL', message, details?, conflictingBooking? }`.
+- ☑ `mocks/storage.ts`: `localStorage` with an in-memory fallback (Node tests, private mode); JSON read with validation.
+- ☑ `mocks/store.ts`: a `Map` persisted under `mrb:bookings:v1`, validated on load (corrupted data → re-seed); `list` (sorted by start), `get`, `insert`, `replace`, `remove`, `reset`. `mocks/seed.ts`: demo data for today and tomorrow.
+- ☑ `mocks/handlers.ts`: `createHandlers({ store, settings, now, random, bookingsUrl })`, all dependencies injected.
+  - `GET ?date=`: `400` if missing/invalid, else `200` sorted.
+  - `POST`: body via `bookingInputSchema`, rules via `validateBooking` → `201` / `400 { details }` / `409 { conflictingBooking }`. A conflict mixed with another violation is `400 VALIDATION` without `conflictingBooking` (tested for off-grid, too long and outside the workday, on POST and PATCH).
+  - `PATCH /:id`: `404`; `400 READ_ONLY` if the booking already started (A3); partial merge (an explicit empty `title` clears it); validation with `excludeId` (rule 7) → `200` / `400` / `409`.
+  - `DELETE /:id`: `404` / `400 READ_ONLY` / `204`.
+- ☑ `mocks/devSettings.ts` (`mrb:dev-settings:v1`, field-by-field fallback to defaults, `subscribe()` for `useSyncExternalStore`):
+  - `latency`: `none` | `realistic` (400–800 ms, default) | `slow` (2–3 s).
+  - `forceConflict`: one-shot. `conflictRate`: 0…1, default 0.
+  - Simulated race: "another user" really inserts a 30-minute booking in the first free slot of the requested range, then the server answers `409`. For PATCH the slot is taken outside the edited booking, so stored data never overlaps; if there is nothing to take, no conflict is simulated.
+  - `serverError`: every endpoint returns `500 INTERNAL`.
+- ☑ `mocks/browser.ts` builds the default instances (`bookingStore`, `devSettings` exported for the DevPanel). The placeholder `App` now lists today's bookings from `GET /api/bookings` (the `/api/health` stub is gone).
+- ☑ Tests: `handlers.test.ts` (`msw/node`, every status code and every dev setting), `store.test.ts` (persistence, corrupted data, seed across a month boundary, settings). 152 tests in total.
+- Note: MSW in Node can't resolve relative handler paths, so `bookingsUrl` is injectable; the browser uses `/api/bookings`.
 
-### Phase 3. API layer + queries (≈0.5 h)
+### Phase 3. API layer + queries (≈0.5 h) — ☑ done
 
-- ☐ `http.ts`:
-  - JSON in and out; `204` → `undefined`.
-  - Non-2xx → `ApiError` parsed from the body, with a fallback message by status.
-  - A thrown `fetch` → `ApiError { code: 'NETWORK' }`.
-- ☐ `bookingsApi.ts`: `interface BookingsApi { list(date); create(input); update(id, patch); remove(id) }` and the fetch implementation. A single instance is exported for the hooks to use. Components never import it.
-- ☐ `queries.ts`:
+- ☑ `api/types.ts`: `ApiError` (`status`, `code: ApiErrorCode | 'NETWORK' | 'UNKNOWN'`, user-facing Russian `message`, `details`, `conflictingBooking`) plus `isApiError`, `isApiErrorCode`, `isClientError`.
+- ☑ `api/http.ts`: `createHttpClient({ baseUrl, fetch })`.
+  - JSON in and out; `204` → `undefined`; 2xx bodies are validated with a Zod schema (mismatch → `UNKNOWN`).
+  - Non-2xx → `ApiError` from the body, parsed leniently (unknown codes and malformed fields are dropped); without a usable body, the code and message fall back by status.
+  - A thrown `fetch` → `NETWORK`; `AbortError` is rethrown as is, so TanStack can cancel.
+- ☑ `api/bookingsApi.ts`: `interface BookingsApi { list, create, update, remove }`, `createHttpBookingsApi()`, and the app instance. `VITE_API_BASE_URL` (typed in `src/env.d.ts`, documented in `.env.example`) points to a real backend; when it is set, `main.tsx` does not start MSW.
+- ☑ `api/queries.ts`:
+  - `BookingsApiContext` (defaults to the HTTP instance) lets tests or another backend swap the implementation. Components only use the hooks `useBookings`, `useCreateBooking`, `useUpdateBooking`, `useDeleteBooking`.
+  - Options are plain factories (`bookingsQueryOptions`, `bookingMutations.*`), so the cache policy is tested without React.
   - `bookingKeys.byDate(date)` = `['bookings', date]`.
-  - Mutations always invalidate `byDate(date)` in `onSettled`: after success, 409 and 404 alike. For an update this is the booking's date.
-  - `queryClient`: queries retry once except on 4xx; mutations do not retry; `staleTime` 30 s; `refetchOnWindowFocus` stays on (it helps with conflicts).
-- ☐ `http.test.ts`: error mapping (409 body → `conflictingBooking`, network error, 204).
+  - **Success:** the cached day is updated at once (`api/bookingsCache.ts`, sorted), then refetched in the background.
+  - **Stale-data error** (`CONFLICT`, `NOT_FOUND`, `READ_ONLY`): the refetch is awaited in `onError`, so the UI gets the error and the fresh list together (rule 8).
+  - **Other errors:** the cache is kept.
+  - Changed from the original plan: invalidation is not in `onSettled`.
+- ☑ `app/queryClient.ts`: queries retry once except on 4xx; mutations never retry; `staleTime` 30 s; refetch on window focus.
+- ☑ `domain/booking/schema.ts`: `bookingSchema` (with `id`), shared by response validation and the mock store.
+- ☑ Tests: `http.test.ts` (requests, responses, every error path); `bookingsApi.test.ts` (contract: the real client against the real mock handlers); `queries.test.ts` (cache policy with `MutationObserver` + a stateful fake API, `isStaleDataError`, cache helpers, retry policy). 198 tests in total.
+- Note: `invalidateQueries` refetches only _active_ queries. The visible day always has an observer, so it refetches; other days are just marked stale.
 
 ### Phase 4. UI (≈1.75 h)
 
