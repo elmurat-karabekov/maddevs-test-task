@@ -44,31 +44,50 @@ export function createBookingStore({
     items.forEach((b) => bookings.set(b.id, normalize(b)));
   };
   const persist = () => writeJson(storage, STORAGE_KEY, [...bookings.values()]);
+  const readStored = () => readJson(storage, STORAGE_KEY, (v) => storedSchema.safeParse(v).data);
 
-  const stored = readJson(storage, STORAGE_KEY, (v) => storedSchema.safeParse(v).data);
-  if (stored) {
-    load(stored.map(normalize));
+  /**
+   * Storage is the source of truth: every operation re-reads it, so several tabs act
+   * as several clients of one server (a stale tab gets a real 409 instead of
+   * overwriting another tab's data). Unreadable storage keeps the in-memory state.
+   */
+  const sync = () => {
+    const stored = readStored();
+    if (stored) load(stored);
+  };
+
+  if (readStored()) {
+    sync();
   } else {
     load(seed());
     persist();
   }
 
   return {
-    list: (date) => [...bookings.values()].filter((b) => b.date === date).sort(byStart),
-    get: (id) => bookings.get(id),
+    list: (date) => {
+      sync();
+      return [...bookings.values()].filter((b) => b.date === date).sort(byStart);
+    },
+    get: (id) => {
+      sync();
+      return bookings.get(id);
+    },
     insert: (input) => {
+      sync();
       const booking = normalize({ ...input, id: createId() });
       bookings.set(booking.id, booking);
       persist();
       return booking;
     },
     replace: (booking) => {
+      sync();
       const normalized = normalize(booking);
       bookings.set(normalized.id, normalized);
       persist();
       return normalized;
     },
     remove: (id) => {
+      sync();
       const removed = bookings.delete(id);
       if (removed) persist();
       return removed;

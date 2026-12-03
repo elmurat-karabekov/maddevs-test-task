@@ -17,6 +17,18 @@ describe('createBookingStore', () => {
     expect(second.list('2026-12-04').map((b) => b.id)).toEqual(['n1', 's1']);
   });
 
+  it("instances sharing storage see each other's writes (several tabs = one server)", () => {
+    const storage = createMemoryStorage();
+    const tabA = createBookingStore({ storage, seed, createId: () => 'from-a' });
+    const tabB = createBookingStore({ storage, seed, createId: () => 'from-b' });
+
+    tabA.insert({ date: '2026-12-04', start: '12:00', end: '13:00' });
+    expect(tabB.get('from-a')).toBeDefined();
+
+    tabB.insert({ date: '2026-12-04', start: '14:00', end: '15:00' });
+    expect(tabA.list('2026-12-04').map((b) => b.id)).toEqual(['s1', 'from-a', 'from-b']);
+  });
+
   it('re-seeds when stored data is corrupted', () => {
     const storage = createMemoryStorage();
     storage.setItem('mrb:bookings:v1', '{not json');

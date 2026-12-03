@@ -184,19 +184,20 @@ Status: ☐ todo · ☑ done. Time is the estimate.
   - Build warns that the main chunk is > 500 kB (MUI + pickers, ~170 kB gzip). Acceptable for the demo; could be split later.
 - ☐ **Manual:** click through in a real browser (desktop + 375 px): the headless Chromium on this machine lacks system libraries (`libnss3`).
 
-### Phase 5. README + delivery (≈0.5 h)
+### Phase 5. README + delivery (≈0.5 h) — ☑ done, except the manual steps
 
-- ☐ README (in Russian):
-  - Links: demo and repository.
-  - How to run: `npm i`, `npm run dev`, `test`, `build`.
-  - Architecture diagram (UI → hooks → BookingsApi → fetch → MSW → domain rules) and why the rules are shared.
-  - How to reproduce the 409 (DevPanel, or two tabs).
-  - Assumptions (section 2).
-  - Done / not done / what would be next.
-  - Time spent per phase.
-- ☐ Final check: `npm run lint && npm run typecheck && npm test && npm run build`, then click through the deployed demo (create, edit, delete, 409, error, empty, mobile).
-- ☐ Export the AI chat history to `.md` (required deliverable) and include it in the repo, e.g. `docs/ai-chat.md`.
-- ☐ Send the repo link, the demo link and the chat `.md`.
+- ☑ README in Russian:
+  - links (demo, repo, AI chat, plan); stack;
+  - how to run, scripts, env vars (`VITE_API_BASE_URL`, `BASE_PATH`), hooks and CI;
+  - **how to check**: three ways to get a 409 (forced, random, two tabs), plus loading, error, empty and past states;
+  - architecture diagram, folder map, key decisions, table "server response → UI behaviour", the contract, table "rule → function";
+  - assumptions A1–A7; tests by layer; done / not done; time spent.
+- ☑ Fix found while writing the "two tabs" scenario: each tab's mock store kept its own copy in memory and overwrote the other tab's data. `store.ts` now re-reads `localStorage` before every operation, so tabs are clients of one server and a stale tab gets a real 409. Covered by a test (210 tests).
+- ☑ Final check: `lint`, `typecheck`, `format:check`, `test` (210), `build`. The deployed demo returns 200 and serves the latest commit.
+- ☐ **Manual:** export the AI chat: in Claude Code run `/export docs/ai-chat.md` (the README already links to it). Remove anything private before committing.
+- ☐ **Manual:** check the time table in the README (estimated from commit times).
+- ☐ **Manual:** click through the deployed demo in a real browser (desktop + mobile): create, edit, delete, 409 (DevPanel and two tabs), error, empty.
+- ☐ **Manual:** send the repo link, the demo link and the chat `.md`.
 
 ## 5. Priorities if time runs out
 
