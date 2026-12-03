@@ -1,0 +1,9 @@
+# Lock files
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# Generated files
+dist
+coverage
+public/mockServiceWorker.js
