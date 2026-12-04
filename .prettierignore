@@ -7,3 +7,6 @@ yarn.lock
 dist
 coverage
 public/mockServiceWorker.js
+
+# Verbatim AI chat export (Prettier output is not stable on it)
+docs/ai-chat.md
